@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: duocall
+    runtime: node
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: CLIENT_ORIGIN
+        value: https://duocall.onrender.com

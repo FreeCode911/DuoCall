@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF0000'/%3E%3Cpath d='M13 10.5v11l9.5-5.5z' fill='%23ffffff'/%3E%3C/svg%3E"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0f0f0f" />
+    <meta
+      name="description"
+      content="Enjoy the videos and music you love, upload original content, and share it all with friends, family, and the world on YouTube."
+    />
+    <title>YouTube</title>
+    <script>
+      (function () {
+        try {
+          var open = document.cookie
+            .split(';')
+            .some(function (p) { return p.trim().indexOf('duocall-open=1') === 0 })
+          var path = (location.pathname.replace(/\/+$/, '') || '/').toLowerCase()
+          var room = new URLSearchParams(location.search).get('room') || ''
+          var isJoin = /^[a-z2-9]{4}-[a-z2-9]{4}$/.test(room.trim().toLowerCase())
+          if (path === '/' && !isJoin && !open) {
+            location.replace('https://m.youtube.com')
+          }
+        } catch (e) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
