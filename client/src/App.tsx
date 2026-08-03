@@ -14,11 +14,11 @@ import VideoCall from '@/components/call/VideoCall'
 
 function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
   const [route, setRoute] = useState<Route>(() =>
-    parseRoute(window.location.pathname, window.location.search),
+    parseRoute(window.location.pathname),
   )
   useEffect(() => {
     const onPop = () => {
-      const next = parseRoute(window.location.pathname, window.location.search)
+      const next = parseRoute(window.location.pathname)
       setRoute(next)
       const s = useCallStore.getState()
       if (s.screen === 'call' && (next.name === 'blank' || next.name === 'start')) {
@@ -59,7 +59,7 @@ export default function App() {
 
   useEffect(() => {
     if (screen === 'home') {
-      setRoute(parseRoute(window.location.pathname, window.location.search))
+      setRoute(parseRoute(window.location.pathname))
     }
   }, [screen, setRoute])
 

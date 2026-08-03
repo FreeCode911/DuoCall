@@ -1,5 +1,3 @@
-import { isValidRoomCode } from './room'
-
 export const CAMOUFLAGE_URL = 'https://m.youtube.com'
 
 const OPEN_FLAG = 'duocall-open'
@@ -43,34 +41,10 @@ export function redirectAway(): void {
   }
 }
 
-export type Route =
-  | { name: 'blank' }
-  | { name: 'start' }
-  | { name: 'join'; code: string }
+export type Route = { name: 'blank' } | { name: 'start' }
 
-export function parseRoute(pathname: string, search: string): Route {
+export function parseRoute(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/'
   if (path === '/start') return { name: 'start' }
-  const joinMatch = path.match(/^\/join\/([A-Za-z0-9-]{4,})$/)
-  if (joinMatch) {
-    const code = joinMatch[1].trim().toUpperCase()
-    if (isValidRoomCode(code)) return { name: 'join', code }
-  }
-  if (path === '/') {
-    const room = new URLSearchParams(search).get('room')
-    if (room) {
-      const code = room.trim().toUpperCase()
-      if (isValidRoomCode(code)) return { name: 'join', code }
-    }
-    return { name: 'blank' }
-  }
   return { name: 'blank' }
-}
-
-export function pushUrl(path: string): void {
-  try {
-    window.history.pushState(null, '', path)
-  } catch {
-    /* ignore */
-  }
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ChatMessage, NetworkQuality } from '@duocall/shared'
+import type { ChatMessage, ConnectionStatusPayload, NetworkQuality } from '@duocall/shared'
 import { RTCSession, type SessionCallbacks } from '@/services/rtc'
 import { getSocket } from '@/services/socket'
 import { getUserMedia, getScreenShareStream, stopStream } from '@/services/media'
@@ -7,8 +7,7 @@ import { getDevices } from '@/services/devices'
 import { sounds, vibrate } from '@/services/audio'
 import { computeConnectionStats } from '@/services/stats'
 import { useSettingsStore } from './useSettingsStore'
-import { normalizeCodeForClient, isValidRoomCode, roomUrl } from '@/services/room'
-import { pushUrl, redirectAway, markAppClosed } from '@/services/router'
+import { markAppClosed, redirectAway } from '@/services/router'
 
 export type CallPhase = 'idle' | 'connecting' | 'in-call' | 'reconnecting' | 'ended'
 
@@ -29,7 +28,7 @@ export const initialConnectionStats: ConnectionStats = {
 interface CallState {
   screen: 'home' | 'call'
   phase: CallPhase
-  roomCode: string | null
+  code: string | null
   myId: string | null
   peerId: string | null
   isHost: boolean
@@ -50,9 +49,7 @@ interface CallState {
 }
 
 interface CallActions {
-  createRoom: () => Promise<void>
-  joinRoom: (code: string) => Promise<void>
-  rejoinRoom: () => void
+  connect: (code: string) => Promise<void>
   hangUp: () => void
   toggleCamera: () => void
   toggleMic: () => void
@@ -68,7 +65,7 @@ interface CallActions {
   stopTyping: () => void
   dismissError: () => void
   setPhase: (phase: CallPhase) => void
-  onRoomCreated: (code: string) => void
+  onConnectionStatus: (payload: ConnectionStatusPayload) => void
   onPeerJoined: (peerId: string) => void
   onPeerLeft: () => void
   failJoin: (message: string) => void
@@ -83,7 +80,7 @@ export type CallStore = CallState & CallActions
 const resetState: CallState = {
   screen: 'home',
   phase: 'idle',
-  roomCode: null,
+  code: null,
   myId: null,
   peerId: null,
   isHost: false,
@@ -110,6 +107,7 @@ let statsTimer: number | null = null
 let restartTimer: number | null = null
 let typingClearTimer: number | null = null
 let screenShareStream: MediaStream | null = null
+let connectCode: string | null = null
 
 function closeSession(): void {
   if (session) {
@@ -206,8 +204,8 @@ export function initRealtime(): void {
     const s = useCallStore.getState()
     if (s.screen === 'call') {
       useCallStore.setState({ myId: socket.id ?? null })
-      if (wasConnected && s.roomCode) {
-        s.rejoinRoom()
+      if (wasConnected && connectCode) {
+        socket.emit('connect-request', { code: connectCode })
       }
     }
     wasConnected = true
@@ -220,11 +218,7 @@ export function initRealtime(): void {
     }
   })
 
-  socket.on('room-created', ({ code }) => useCallStore.getState().onRoomCreated(code))
-  socket.on('user-joined', ({ peerId }) => useCallStore.getState().onPeerJoined(peerId))
-  socket.on('user-left', () => useCallStore.getState().onPeerLeft())
-  socket.on('room-full', () => useCallStore.getState().failJoin('This room is full. Only two people can join.'))
-  socket.on('room-not-found', () => useCallStore.getState().failJoin('Room not found or expired.'))
+  socket.on('connection-status', (payload) => useCallStore.getState().onConnectionStatus(payload))
 
   socket.on('offer', async (payload) => {
     const { myId, peerId } = useCallStore.getState()
@@ -262,6 +256,7 @@ export function initRealtime(): void {
     )
   })
 
+  socket.on('user-left', () => useCallStore.getState().onPeerLeft())
   socket.on('receive-message', (message) => useCallStore.getState().receiveRemoteMessage(message))
   socket.on('typing', () => useCallStore.getState().setPeerTyping(true))
   socket.on('stop-typing', () => useCallStore.getState().setPeerTyping(false))
@@ -274,33 +269,7 @@ export function initRealtime(): void {
 export const useCallStore = create<CallStore>()((set, get) => ({
   ...resetState,
 
-  createRoom: async () => {
-    set({
-      screen: 'call',
-      phase: 'connecting',
-      isHost: true,
-      error: null,
-      messages: [],
-      peerId: null,
-      roomCode: null,
-      remoteStream: null,
-      connectionStats: initialConnectionStats,
-    })
-    const stream = await acquireLocalMedia()
-    if (!stream) {
-      set({ screen: 'home', error: 'Camera or microphone is not available. Please allow permissions and try again.' })
-      return
-    }
-    set({ localStream: stream, cameraOn: true, micOn: false, myId: getSocket().id ?? null })
-    getSocket().emit('create-room')
-  },
-
-  joinRoom: async (code) => {
-    const normalized = normalizeCodeForClient(code)
-    if (!normalized || !isValidRoomCode(normalized)) {
-      set({ error: 'Invalid room code. Use the format XXXX-XXXX.' })
-      return
-    }
+  connect: async (code) => {
     set({
       screen: 'call',
       phase: 'connecting',
@@ -308,7 +277,6 @@ export const useCallStore = create<CallStore>()((set, get) => ({
       error: null,
       messages: [],
       peerId: null,
-      roomCode: normalized,
       remoteStream: null,
       connectionStats: initialConnectionStats,
     })
@@ -317,22 +285,9 @@ export const useCallStore = create<CallStore>()((set, get) => ({
       set({ screen: 'home', error: 'Camera or microphone is not available. Please allow permissions and try again.' })
       return
     }
-    set({ localStream: stream, cameraOn: true, micOn: false, myId: getSocket().id ?? null })
-    pushUrl(roomUrl(normalized))
-    getSocket().emit('join-room', normalized)
-  },
-
-  rejoinRoom: () => {
-    const { roomCode, isHost } = get()
-    if (!roomCode) return
-    closeSession()
-    remoteStreamRef = null
-    set({ peerId: null, remoteStream: null, phase: 'reconnecting' })
-    if (isHost) {
-      getSocket().emit('create-room')
-    } else {
-      getSocket().emit('join-room', roomCode)
-    }
+    connectCode = code
+    set({ localStream: stream, cameraOn: true, micOn: false, code, myId: getSocket().id ?? null })
+    getSocket().emit('connect-request', { code })
   },
 
   hangUp: () => {
@@ -342,8 +297,9 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     }
     closeSession()
     stopStatsTimer()
-    getSocket().emit('leave-room')
+    getSocket().emit('leave-connection')
     releaseMedia()
+    connectCode = null
     set({ ...resetState })
     markAppClosed()
     try {
@@ -470,12 +426,12 @@ export const useCallStore = create<CallStore>()((set, get) => ({
   sendMessage: (text, image) => {
     const trimmed = text.trim()
     if (!trimmed && !image) return
-    const { roomCode, myId, messages } = get()
+    const { myId, messages } = get()
     const id = crypto.randomUUID()
     const message: ChatMessage = {
       id,
       senderId: myId ?? 'me',
-      roomId: roomCode ?? '',
+      roomId: '',
       text: trimmed,
       image,
       timestamp: Date.now(),
@@ -502,16 +458,23 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     getSocket().emit('delete-message', { messageId: id })
   },
 
-  startTyping: () => getSocket().emit('typing', get().roomCode ?? ''),
-  stopTyping: () => getSocket().emit('stop-typing', get().roomCode ?? ''),
+  startTyping: () => getSocket().emit('typing'),
+  stopTyping: () => getSocket().emit('stop-typing'),
 
   dismissError: () => set({ error: null }),
 
   setPhase: (phase) => set({ phase }),
 
-  onRoomCreated: (code) => {
-    set({ roomCode: code })
-    pushUrl(roomUrl(code))
+  onConnectionStatus: (payload) => {
+    if (payload.state === 'waiting') {
+      set({ isHost: true, phase: 'connecting' })
+    } else if (payload.state === 'paired' && payload.peerId) {
+      get().onPeerJoined(payload.peerId)
+    } else if (payload.state === 'busy') {
+      get().failJoin('Someone is already connected with that number.')
+    } else if (payload.state === 'invalid-code') {
+      get().failJoin('Please enter a valid number (4 to 10 digits).')
+    }
   },
 
   onPeerJoined: (peerId) => {
@@ -590,6 +553,7 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     closeSession()
     stopStatsTimer()
     releaseMedia()
+    connectCode = null
     set({ ...resetState, screen: 'home', error: message })
   },
 

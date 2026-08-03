@@ -7,124 +7,106 @@ import type {
   SdpPayload,
   ServerToClientEvents,
 } from '@duocall/shared'
-import { RoomManager } from '../rooms/roomManager.js'
+import { isValidConnectCode, normalizeConnectCode } from '@duocall/shared'
+import { PairManager } from '../pairs/pairManager.js'
 import { sanitizeImage, sanitizeMessageText } from '../utils/validate.js'
 
 type CallSocket = Socket<ClientToServerEvents, ServerToClientEvents>
 
 export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerToClientEvents>): void {
-  const rooms = new RoomManager()
+  const pairs = new PairManager()
 
   io.on('connection', (socket: CallSocket) => {
     socket.on('ping', (cb) => {
       if (typeof cb === 'function') cb()
     })
 
-    socket.on('create-room', () => {
-      const code = rooms.create(socket.id)
-      socket.join(code)
-      socket.emit('room-created', { code })
-    })
-
-    socket.on('join-room', (rawCode) => {
-      const res = rooms.join(socket.id, rawCode)
-      if (!res.ok) {
-        socket.emit(res.reason === 'full' ? 'room-full' : 'room-not-found')
+    socket.on('connect-request', (input) => {
+      const code = normalizeConnectCode(String(input?.code ?? ''))
+      if (!isValidConnectCode(code)) {
+        socket.emit('connection-status', { state: 'invalid-code' })
         return
       }
-      socket.join(res.code)
-      const peerId = rooms.peerOf(socket.id)
-      socket.emit('user-joined', { roomId: res.code, peerId: peerId ?? '' })
-      if (peerId) {
-        io.to(peerId).emit('user-joined', { roomId: res.code, peerId: socket.id })
+      const result = pairs.request(socket.id, code)
+      if (result.state === 'waiting') {
+        socket.emit('connection-status', { state: 'waiting' })
+        return
       }
+      if (result.state === 'busy') {
+        socket.emit('connection-status', { state: 'busy' })
+        return
+      }
+      socket.emit('connection-status', { state: 'paired', peerId: result.peerId })
+      io.to(result.peerId).emit('connection-status', { state: 'paired', peerId: socket.id })
     })
 
-    socket.on('leave-room', () => {
-      const peerId = rooms.peerOf(socket.id)
-      const code = rooms.leave(socket.id)
-      if (!code) return
-      socket.leave(code)
-      if (peerId) io.to(peerId).emit('user-left', { roomId: code })
+    socket.on('leave-connection', () => {
+      const peerId = pairs.leave(socket.id)
+      if (peerId) io.to(peerId).emit('user-left')
     })
-
-    const relayTarget = (preferred: string): string | null => {
-      if (io.sockets.sockets.has(preferred)) return preferred
-      return rooms.peerOf(socket.id)
-    }
 
     socket.on('offer', (payload: SdpPayload) => {
-      const target = relayTarget(payload.to)
-      if (target) io.to(target).emit('offer', payload)
+      if (io.sockets.sockets.has(payload.to)) io.to(payload.to).emit('offer', payload)
     })
 
     socket.on('answer', (payload: SdpPayload) => {
-      const target = relayTarget(payload.to)
-      if (target) io.to(target).emit('answer', payload)
+      if (io.sockets.sockets.has(payload.to)) io.to(payload.to).emit('answer', payload)
     })
 
     socket.on('ice-candidate', (payload: IceCandidatePayload) => {
-      const target = relayTarget(payload.to)
-      if (target) io.to(target).emit('ice-candidate', payload)
+      if (io.sockets.sockets.has(payload.to)) io.to(payload.to).emit('ice-candidate', payload)
     })
 
     socket.on('track-state', (payload) => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
-      socket.to(room.code).emit('track-state', payload)
+      const peerId = pairs.peerOf(socket.id)
+      if (!peerId) return
+      io.to(peerId).emit('track-state', payload)
     })
 
     socket.on('send-message', (input) => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
+      const peerId = pairs.peerOf(socket.id)
+      if (!peerId) return
       const text = sanitizeMessageText(input.text ?? '')
       const image = input.image ? sanitizeImage(input.image) : undefined
       if (!text && !image) return
       const message: ChatMessage = {
         id: input.id ?? randomUUID(),
         senderId: socket.id,
-        roomId: room.code,
+        roomId: '',
         text,
         image,
         timestamp: input.timestamp ?? Date.now(),
         readBy: [],
         deleted: false,
       }
-      socket.to(room.code).emit('receive-message', message)
+      io.to(peerId).emit('receive-message', message)
     })
 
     socket.on('typing', () => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
-      socket.to(room.code).emit('typing', { from: socket.id })
+      const peerId = pairs.peerOf(socket.id)
+      if (peerId) io.to(peerId).emit('typing', { from: socket.id })
     })
 
     socket.on('stop-typing', () => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
-      socket.to(room.code).emit('stop-typing', { from: socket.id })
+      const peerId = pairs.peerOf(socket.id)
+      if (peerId) io.to(peerId).emit('stop-typing', { from: socket.id })
     })
 
     socket.on('read-receipt', (payload) => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
-      socket
-        .to(room.code)
-        .emit('read-receipt', { messageId: payload.messageId, readerId: socket.id })
+      const peerId = pairs.peerOf(socket.id)
+      if (!peerId) return
+      io.to(peerId).emit('read-receipt', { messageId: payload.messageId, readerId: socket.id })
     })
 
     socket.on('delete-message', (payload) => {
-      const room = rooms.getRoomForSocket(socket.id)
-      if (!room) return
-      socket.to(room.code).emit('delete-message', { messageId: payload.messageId })
+      const peerId = pairs.peerOf(socket.id)
+      if (!peerId) return
+      io.to(peerId).emit('delete-message', { messageId: payload.messageId })
     })
 
     socket.on('disconnect', () => {
-      const peerId = rooms.peerOf(socket.id)
-      const code = rooms.leave(socket.id)
-      if (!code) return
-      socket.leave(code)
-      if (peerId) io.to(peerId).emit('user-left', { roomId: code })
+      const peerId = pairs.leave(socket.id)
+      if (peerId) io.to(peerId).emit('user-left')
     })
   })
 }

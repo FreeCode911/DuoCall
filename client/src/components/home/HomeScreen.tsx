@@ -1,65 +1,35 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertCircle, Check, ClipboardPaste, Link2, Phone, Video } from 'lucide-react'
+import { AlertCircle, Phone, Video } from 'lucide-react'
 import { useCallStore } from '@/store/useCallStore'
-import { copyText, formatRoomCodeInput, getInvitedRoomCode } from '@/services/room'
+import { normalizeConnectCode, isValidConnectCode } from '@duocall/shared'
 import { cn } from '@/utils/cn'
 
 export default function HomeScreen() {
-  const createRoom = useCallStore((s) => s.createRoom)
-  const joinRoom = useCallStore((s) => s.joinRoom)
+  const connect = useCallStore((s) => s.connect)
   const error = useCallStore((s) => s.error)
   const dismissError = useCallStore((s) => s.dismissError)
 
   const [code, setCode] = useState('')
-  const [copied, setCopied] = useState(false)
-  const [creating, setCreating] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const creatingRef = useRef(false)
+  const connectingRef = useRef(false)
 
-  useEffect(() => {
-    const invited = getInvitedRoomCode()
-    if (invited) setCode(invited)
-  }, [])
+  const formatted = normalizeConnectCode(code)
+  const canConnect = isValidConnectCode(formatted)
 
-  const formatted = formatRoomCodeInput(code)
-  const canJoin = formatted.length === 9
-
-  async function handleCreate() {
-    if (creatingRef.current) return
-    creatingRef.current = true
-    setCreating(true)
-    try {
-      await createRoom()
-    } finally {
-      creatingRef.current = false
-    }
-  }
-
-  async function handleJoin() {
-    if (!canJoin) {
+  async function handleConnect() {
+    if (connectingRef.current) return
+    if (!canConnect) {
       inputRef.current?.focus()
       return
     }
-    await joinRoom(formatted)
-  }
-
-  async function handlePaste() {
+    connectingRef.current = true
+    setConnecting(true)
     try {
-      const text = await navigator.clipboard.readText()
-      setCode(formatRoomCodeInput(text))
-    } catch {
-      inputRef.current?.focus()
-    }
-  }
-
-  async function handleCopyInvite() {
-    const invited = getInvitedRoomCode()
-    if (!invited) return
-    const ok = await copyText(formatRoomCodeInput(invited))
-    if (ok) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
+      await connect(formatted)
+    } finally {
+      connectingRef.current = false
     }
   }
 
@@ -114,89 +84,50 @@ export default function HomeScreen() {
         ) : null}
 
         <div className="flex w-full flex-col gap-5 rounded-2xl bg-surface p-5 shadow-float ring-1 ring-line">
-          <motion.button
-            whileTap={{ scale: 0.97 }}
-            whileHover={{ scale: 1.01 }}
-            onClick={handleCreate}
-            disabled={creating}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand text-lg font-semibold text-white shadow-float transition-opacity disabled:opacity-60"
-          >
-            {creating ? (
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-            ) : (
-              <Video size={22} />
-            )}
-            Create a Room
-          </motion.button>
-
-          <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted">
-            <span className="h-px flex-1 bg-line" />
-            or join with a code
-            <span className="h-px flex-1 bg-line" />
-          </div>
-
           <div className="flex flex-col gap-3">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <input
-                  ref={inputRef}
-                  value={formatted}
-                  onChange={(e) => setCode(formatRoomCodeInput(e.target.value))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleJoin()
-                  }}
-                  placeholder="XXXX-XXXX"
-                  autoCapitalize="characters"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  inputMode="text"
-                  aria-label="Room code"
-                  className="h-12 w-full rounded-xl border border-line bg-elevated px-4 text-center font-mono text-lg tracking-[0.3em] text-ink outline-none transition-shadow placeholder:text-muted/60 focus:ring-2 focus:ring-brand"
-                />
-              </div>
-              <button
-                onClick={handlePaste}
-                aria-label="Paste room code"
-                title="Paste room code"
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-elevated text-muted transition-colors hover:text-ink"
-              >
-                <ClipboardPaste size={20} />
-              </button>
+            <div className="relative flex-1">
+              <input
+                ref={inputRef}
+                value={formatted}
+                onChange={(e) => setCode(normalizeConnectCode(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleConnect()
+                }}
+                placeholder="Enter a number"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                aria-label="Connection number"
+                className="h-12 w-full rounded-xl border border-line bg-elevated px-4 text-center font-mono text-lg tracking-[0.3em] text-ink outline-none transition-shadow placeholder:font-sans placeholder:tracking-normal placeholder:text-muted/60 focus:ring-2 focus:ring-brand"
+              />
             </div>
 
             <motion.button
               whileTap={{ scale: 0.97 }}
-              onClick={handleJoin}
-              disabled={!canJoin}
+              onClick={handleConnect}
+              disabled={!canConnect || connecting}
               className={cn(
                 'flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold transition-all',
-                canJoin
+                canConnect
                   ? 'bg-brand text-white shadow-float'
                   : 'cursor-not-allowed bg-elevated text-muted',
               )}
             >
-              <Phone size={18} />
-              Join Call
+              {connecting ? (
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : (
+                <Phone size={18} />
+              )}
+              Connect
             </motion.button>
-            <p className="text-center text-xs text-muted">
-              Press <kbd className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px]">Enter</kbd> to join
-            </p>
           </div>
+          <p className="text-center text-xs text-muted">
+            Both of you enter the same number, then press{' '}
+            <kbd className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px]">Connect</kbd>
+          </p>
         </div>
-
-        <button
-          onClick={handleCopyInvite}
-          disabled={!getInvitedRoomCode()}
-          className={cn(
-            'flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-            getInvitedRoomCode()
-              ? 'text-brand hover:bg-brand/10'
-              : 'cursor-not-allowed text-muted/50',
-          )}
-        >
-          {copied ? <Check size={16} /> : <Link2 size={16} />}
-          {copied ? 'Invite link copied!' : 'Copy invite link'}
-        </button>
       </motion.main>
     </div>
   )

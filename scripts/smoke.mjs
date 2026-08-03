@@ -26,17 +26,22 @@ async function main() {
   await Promise.all([once(A, 'connect'), once(B, 'connect'), once(C, 'connect')])
   console.log('connected 3 clients')
 
-  A.emit('create-room')
-  const created = await once(A, 'room-created')
-  const code = created.code
-  assert(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code), `room code format (${code})`)
+  const invalid = once(A, 'connection-status')
+  A.emit('connect-request', { code: 'abc' })
+  const inv = await invalid
+  assert(inv.state === 'invalid-code', 'non-numeric code rejected')
 
-  const userJoinedB = once(B, 'user-joined')
-  const userJoinedA = once(A, 'user-joined')
-  B.emit('join-room', code)
-  const [bJoined, aJoined] = await Promise.all([userJoinedB, userJoinedA])
-  assert(bJoined.roomId === code, 'B joined the room')
-  assert(aJoined.peerId === B.id, 'A notified with B peer id')
+  const waiting = once(A, 'connection-status')
+  A.emit('connect-request', { code: '1234' })
+  const w = await waiting
+  assert(w.state === 'waiting', 'first connecter waits')
+
+  const bStatus = once(B, 'connection-status')
+  const aStatus = once(A, 'connection-status')
+  B.emit('connect-request', { code: '1234' })
+  const [bPaired, aPaired] = await Promise.all([bStatus, aStatus])
+  assert(bPaired.state === 'paired' && bPaired.peerId === A.id, 'B paired with A')
+  assert(aPaired.state === 'paired' && aPaired.peerId === B.id, 'A notified with B peer id')
 
   const offerA = once(A, 'offer')
   B.emit('offer', { to: A.id, sdp: { type: 'offer', sdp: 'test-offer' } })
@@ -59,7 +64,7 @@ async function main() {
   assert(tsPayload.enabled === false && tsPayload.kind === 'video', 'track-state relayed')
 
   const msgA = once(A, 'receive-message')
-  B.emit('send-message', { text: 'hello duocall', roomId: code })
+  B.emit('send-message', { text: 'hello duocall' })
   const msg = await msgA
   assert(
     msg.text === 'hello duocall' && msg.senderId === B.id && Boolean(msg.id) && !msg.image,
@@ -67,12 +72,12 @@ async function main() {
   )
 
   const msgImgA = once(A, 'receive-message')
-  B.emit('send-message', { text: '', image: 'data:image/png;base64,AAAA', roomId: code })
+  B.emit('send-message', { text: '', image: 'data:image/png;base64,AAAA' })
   const msgImg = await msgImgA
   assert(msgImg.image === 'data:image/png;base64,AAAA', 'image message relayed')
 
   const sanitizedA = once(A, 'receive-message')
-  B.emit('send-message', { text: '  <b>clean</b>\u0000\u0007  ', roomId: code })
+  B.emit('send-message', { text: '  <b>clean</b>\u0000\u0007  ' })
   const sanitized = await sanitizedA
   assert(sanitized.text === '<b>clean</b>', 'message text sanitized')
 
@@ -82,11 +87,11 @@ async function main() {
   assert(rrPayload.messageId === msg.id && rrPayload.readerId === A.id, 'read receipt relayed')
 
   const typing = once(A, 'typing')
-  B.emit('typing', code)
+  B.emit('typing')
   const ty = await typing
   assert(ty.from === B.id, 'typing relayed')
   const styping = once(A, 'stop-typing')
-  B.emit('stop-typing', code)
+  B.emit('stop-typing')
   await styping
   assert(true, 'stop-typing relayed')
 
@@ -100,20 +105,20 @@ async function main() {
   })
   assert(ping === undefined, 'ping ack round-trip')
 
-  const full = once(C, 'room-full')
-  C.emit('join-room', code)
-  await full
-  assert(true, 'third user rejected with room-full')
+  const busy = once(C, 'connection-status')
+  C.emit('connect-request', { code: '1234' })
+  const bz = await busy
+  assert(bz.state === 'busy', 'third user with used code rejected with busy')
 
-  const notFound = once(C, 'room-not-found')
-  C.emit('join-room', 'ZZZZ-ZZZZ')
-  await notFound
-  assert(true, 'unknown room rejected with room-not-found')
+  const busyDiff = once(C, 'connection-status')
+  C.emit('connect-request', { code: '9999' })
+  const bzDiff = await busyDiff
+  assert(bzDiff.state === 'busy', 'third user with new code rejected with busy')
 
   const userLeft = once(A, 'user-left')
-  B.emit('leave-room')
-  const left = await userLeft
-  assert(Boolean(left.roomId), 'B leaving notifies A with user-left')
+  B.emit('leave-connection')
+  await userLeft
+  assert(true, 'B leaving notifies A with user-left')
 
   console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} FAILURES`)
   A.close()

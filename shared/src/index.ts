@@ -1,7 +1,13 @@
-export const ROOM_CODE_LENGTH = 8
-export const ROOM_MAX_USERS = 2
-export const ROOM_EXPIRE_MINUTES = 30
-export const ROOM_CODE_PATTERN = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/
+export const CONNECT_CODE_MIN_LENGTH = 4
+export const CONNECT_CODE_MAX_LENGTH = 10
+
+export function normalizeConnectCode(input: string): string {
+  return input.replace(/[^0-9]/g, '').slice(0, CONNECT_CODE_MAX_LENGTH)
+}
+
+export function isValidConnectCode(code: string): boolean {
+  return code.length >= CONNECT_CODE_MIN_LENGTH && code.length <= CONNECT_CODE_MAX_LENGTH
+}
 
 export type NetworkQuality = 'excellent' | 'good' | 'fair' | 'poor'
 
@@ -17,11 +23,6 @@ export interface IceCandidateData {
   sdpMid?: string | null
   sdpMLineIndex?: number | null
   usernameFragment?: string | null
-}
-
-export interface RoomInfo {
-  code: string
-  participants: number
 }
 
 export interface ChatMessage {
@@ -51,14 +52,16 @@ export interface TrackStatePayload {
   enabled: boolean
 }
 
+export type ConnectionStatusPayload =
+  | { state: 'waiting' }
+  | { state: 'paired'; peerId: string }
+  | { state: 'busy' }
+  | { state: 'invalid-code' }
+
 export interface ServerToClientEvents {
   ping: (cb: () => void) => void
-  'room-created': (payload: { code: string }) => void
-  'user-joined': (payload: { roomId: string; peerId: string }) => void
-  'user-left': (payload: { roomId: string }) => void
-  'room-full': () => void
-  'room-not-found': () => void
-  'room-expired': () => void
+  'connection-status': (payload: ConnectionStatusPayload) => void
+  'user-left': () => void
   'receive-message': (message: ChatMessage) => void
   offer: (payload: SdpPayload) => void
   answer: (payload: SdpPayload) => void
@@ -68,20 +71,18 @@ export interface ServerToClientEvents {
   'read-receipt': (payload: { messageId: string; readerId: string }) => void
   'delete-message': (payload: { messageId: string }) => void
   'track-state': (payload: TrackStatePayload) => void
-  'peer-left': () => void
 }
 
 export interface ClientToServerEvents {
   ping: (cb: () => void) => void
-  'create-room': () => void
-  'join-room': (code: string) => void
-  'leave-room': () => void
+  'connect-request': (payload: { code: string }) => void
+  'leave-connection': () => void
   offer: (payload: SdpPayload) => void
   answer: (payload: SdpPayload) => void
   'ice-candidate': (payload: IceCandidatePayload) => void
   'send-message': (message: Omit<ChatMessage, 'id' | 'readBy'> & { id?: string }) => void
-  typing: (roomId: string) => void
-  'stop-typing': (roomId: string) => void
+  typing: () => void
+  'stop-typing': () => void
   'read-receipt': (payload: { messageId: string }) => void
   'delete-message': (payload: { messageId: string }) => void
   'track-state': (payload: TrackStatePayload) => void

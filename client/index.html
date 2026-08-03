@@ -20,9 +20,7 @@
             .split(';')
             .some(function (p) { return p.trim().indexOf('duocall-open=1') === 0 })
           var path = (location.pathname.replace(/\/+$/, '') || '/').toLowerCase()
-          var room = new URLSearchParams(location.search).get('room') || ''
-          var isJoin = /^[a-z2-9]{4}-[a-z2-9]{4}$/.test(room.trim().toLowerCase())
-          if (path === '/' && !isJoin && !open) {
+          if (path === '/' && !open) {
             location.replace('https://m.youtube.com')
           }
         } catch (e) {}

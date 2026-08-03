@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Ban, Check, CheckCheck, MoreHorizontal } from 'lucide-react'
 import type { ChatMessage } from '@duocall/shared'
 import { useCallStore } from '@/store/useCallStore'
-import { copyText } from '@/services/room'
+import { copyText } from '@/services/clipboard'
 import { cn } from '@/utils/cn'
 
 function formatTime(ts: number): string {
