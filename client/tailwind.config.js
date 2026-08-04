@@ -21,10 +21,12 @@ export default {
       },
       fontFamily: {
         sans: [
-          'Segoe UI',
-          'Roboto',
           '-apple-system',
           'BlinkMacSystemFont',
+          'SF Pro Display',
+          'SF Pro Text',
+          'Segoe UI',
+          'Roboto',
           'Helvetica Neue',
           'Arial',
           'sans-serif',

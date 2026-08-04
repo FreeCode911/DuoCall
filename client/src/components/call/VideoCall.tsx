@@ -1,14 +1,11 @@
-import { AnimatePresence } from 'framer-motion'
 import { AlertCircle, Home } from 'lucide-react'
 import { useCallStore } from '@/store/useCallStore'
-import { useIsDesktop } from '@/hooks/useMediaQuery'
 import { RemoteVideo } from './RemoteVideo'
 import { LocalVideo } from './LocalVideo'
 import { CallHeader } from './CallHeader'
 import { BottomControls } from './BottomControls'
 import { CallOverlay } from './CallOverlay'
 import { MessageNotification } from './MessageNotification'
-import { ChatPanel } from '@/components/chat/ChatPanel'
 import { ChatBottomSheet } from '@/components/chat/ChatBottomSheet'
 import { SettingsModal } from '@/components/settings/SettingsModal'
 
@@ -18,7 +15,6 @@ export default function VideoCall() {
   const error = useCallStore((s) => s.error)
   const dismissError = useCallStore((s) => s.dismissError)
   const hangUp = useCallStore((s) => s.hangUp)
-  const isDesktop = useIsDesktop()
 
   if (error) {
     return (
@@ -42,7 +38,7 @@ export default function VideoCall() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-black md:flex-row">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-black">
       <div className="relative min-w-0 flex-1">
         <RemoteVideo />
         <LocalVideo />
@@ -51,12 +47,8 @@ export default function VideoCall() {
         <CallOverlay />
         <MessageNotification />
 
-        {!isDesktop && chatOpen && <ChatBottomSheet />}
+        {chatOpen && <ChatBottomSheet />}
       </div>
-
-      {isDesktop && (
-        <AnimatePresence>{chatOpen && <ChatPanel key="chat-panel" />}</AnimatePresence>
-      )}
 
       {settingsOpen && <SettingsModal />}
     </div>

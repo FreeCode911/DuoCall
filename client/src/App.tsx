@@ -11,6 +11,7 @@ import {
 } from '@/services/router'
 import HomeScreen from '@/components/home/HomeScreen'
 import VideoCall from '@/components/call/VideoCall'
+import { PhoneShell } from '@/components/PhoneShell'
 
 function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
   const [route, setRoute] = useState<Route>(() =>
@@ -72,41 +73,43 @@ export default function App() {
   const showBlank = route.name === 'blank' && !appOpen
 
   return (
-    <div className="h-full w-full overflow-hidden">
-      <AnimatePresence mode="wait">
-        {screen === 'call' ? (
-          <motion.div
-            key="call"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="h-full w-full"
-          >
-            <VideoCall />
-          </motion.div>
-        ) : showBlank ? (
-          <motion.div
-            key="blank"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.2 }}
-            className="h-full w-full bg-base"
-            aria-hidden
-          />
-        ) : (
-          <motion.div
-            key="home"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="h-full w-full"
-          >
-            <HomeScreen />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <PhoneShell>
+      <div className="h-full w-full overflow-hidden">
+        <AnimatePresence mode="wait">
+          {screen === 'call' ? (
+            <motion.div
+              key="call"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="h-full w-full"
+            >
+              <VideoCall />
+            </motion.div>
+          ) : showBlank ? (
+            <motion.div
+              key="blank"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.2 }}
+              className="h-full w-full bg-base"
+              aria-hidden
+            />
+          ) : (
+            <motion.div
+              key="home"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="h-full w-full"
+            >
+              <HomeScreen />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </PhoneShell>
   )
 }
