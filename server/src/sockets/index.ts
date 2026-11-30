@@ -7,14 +7,14 @@ import type {
   SdpPayload,
   ServerToClientEvents,
 } from '@duocall/shared'
-import { isValidConnectCode, normalizeConnectCode } from '@duocall/shared'
-import { PairManager } from '../pairs/pairManager.js'
+import { isValidCallId, normalizeCallId } from '@duocall/shared'
+import { RoomManager } from '../pairs/pairManager.js'
 import { sanitizeImage, sanitizeMessageText } from '../utils/validate.js'
 
 type CallSocket = Socket<ClientToServerEvents, ServerToClientEvents>
 
 export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerToClientEvents>): void {
-  const pairs = new PairManager()
+  const rooms = new RoomManager()
 
   io.on('connection', (socket: CallSocket) => {
     socket.on('ping', (cb) => {
@@ -22,12 +22,12 @@ export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerTo
     })
 
     socket.on('connect-request', (input) => {
-      const code = normalizeConnectCode(String(input?.code ?? ''))
-      if (!isValidConnectCode(code)) {
-        socket.emit('connection-status', { state: 'invalid-code' })
+      const callId = normalizeCallId(String(input?.callId ?? ''))
+      if (!isValidCallId(callId)) {
+        socket.emit('connection-status', { state: 'invalid-call-id' })
         return
       }
-      const result = pairs.request(socket.id, code)
+      const result = rooms.request(socket.id, callId)
       if (result.state === 'waiting') {
         socket.emit('connection-status', { state: 'waiting' })
         return
@@ -41,7 +41,7 @@ export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerTo
     })
 
     socket.on('leave-connection', () => {
-      const peerId = pairs.leave(socket.id)
+      const peerId = rooms.leave(socket.id)
       if (peerId) io.to(peerId).emit('user-left')
     })
 
@@ -58,13 +58,13 @@ export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerTo
     })
 
     socket.on('track-state', (payload) => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (!peerId) return
       io.to(peerId).emit('track-state', payload)
     })
 
     socket.on('send-message', (input) => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (!peerId) return
       const text = sanitizeMessageText(input.text ?? '')
       const image = input.image ? sanitizeImage(input.image) : undefined
@@ -83,29 +83,29 @@ export function registerSocketHandlers(io: Server<ClientToServerEvents, ServerTo
     })
 
     socket.on('typing', () => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (peerId) io.to(peerId).emit('typing', { from: socket.id })
     })
 
     socket.on('stop-typing', () => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (peerId) io.to(peerId).emit('stop-typing', { from: socket.id })
     })
 
     socket.on('read-receipt', (payload) => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (!peerId) return
       io.to(peerId).emit('read-receipt', { messageId: payload.messageId, readerId: socket.id })
     })
 
     socket.on('delete-message', (payload) => {
-      const peerId = pairs.peerOf(socket.id)
+      const peerId = rooms.peerOf(socket.id)
       if (!peerId) return
       io.to(peerId).emit('delete-message', { messageId: payload.messageId })
     })
 
     socket.on('disconnect', () => {
-      const peerId = pairs.leave(socket.id)
+      const peerId = rooms.leave(socket.id)
       if (peerId) io.to(peerId).emit('user-left')
     })
   })

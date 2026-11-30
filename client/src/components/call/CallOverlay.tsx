@@ -5,7 +5,7 @@ import { useCallStore } from '@/store/useCallStore'
 export function CallOverlay() {
   const phase = useCallStore((s) => s.phase)
   const peerId = useCallStore((s) => s.peerId)
-  const code = useCallStore((s) => s.code)
+  const callId = useCallStore((s) => s.callId)
   const hangUp = useCallStore((s) => s.hangUp)
 
   if (phase === 'in-call' || phase === 'idle') return null
@@ -51,9 +51,9 @@ export function CallOverlay() {
               Network connection lost
             </p>
           )}
-          {code && (
+          {callId && (
             <p className="rounded-full bg-black/40 px-4 py-1 font-mono text-sm tracking-widest text-white">
-              {code}
+              {callId}
             </p>
           )}
         </>

@@ -93,7 +93,7 @@ export function SettingsModal() {
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 48, opacity: 0, scale: 0.98 }}
         transition={{ type: 'tween', duration: 0.22 }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e: React.MouseEvent) => e.stopPropagation()}
         className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-surface shadow-float md:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-4">

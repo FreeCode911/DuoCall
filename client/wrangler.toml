@@ -1,0 +1,7 @@
+name = "duocall-client"
+compatibility_date = "2024-01-01"
+pages_build_output_dir = "dist"
+
+[vars]
+VITE_SOCKET_URL = "wss://YOUR_RENDER_URL.onrender.com"
+VITE_API_URL = "https://YOUR_RENDER_URL.onrender.com/api"

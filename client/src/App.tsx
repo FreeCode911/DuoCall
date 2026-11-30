@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { initRealtime, useCallStore } from '@/store/useCallStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
-import { parseRoute, type Route } from '@/services/router'
+import { parseRoute, buildCallUrl, type Route } from '@/services/router'
 import { getIsWakingUp, subscribeWakeUp } from '@/services/socket'
 import HomeScreen from '@/components/home/HomeScreen'
 import VideoCall from '@/components/call/VideoCall'
@@ -11,14 +11,14 @@ import { ServerWakeUp } from '@/components/common/ServerWakeUp'
 
 function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
   const [route, setRoute] = useState<Route>(() =>
-    parseRoute(window.location.pathname),
+    parseRoute(window.location.pathname, window.location.search),
   )
   useEffect(() => {
     const onPop = () => {
-      const next = parseRoute(window.location.pathname)
+      const next = parseRoute(window.location.pathname, window.location.search)
       setRoute(next)
       const s = useCallStore.getState()
-      if (s.screen === 'call' && (next.name === 'home' || next.name === 'call')) {
+      if (s.screen === 'call' && (next.name === 'home' || (next.name === 'call' && next.callId !== s.callId))) {
         s.hangUp()
       }
     }
@@ -36,8 +36,10 @@ function useWakeUp(): boolean {
 
 export default function App() {
   const screen = useCallStore((s) => s.screen)
+  const connect = useCallStore((s) => s.connect)
+  const callId = useCallStore((s) => s.callId)
   const theme = useSettingsStore((s) => s.theme)
-  const [_route, setRoute] = useRoute()
+  const [route, setRoute] = useRoute()
   const isWakingUp = useWakeUp()
 
   useEffect(() => {
@@ -45,11 +47,10 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const path = window.location.pathname.replace(/\/+$/, '') || '/'
-    if (path === '/call') {
-      window.location.replace('/')
+    if (route.name === 'call' && route.callId && route.callId !== callId) {
+      connect(route.callId)
     }
-  }, [])
+  }, [route, callId, connect])
 
   useEffect(() => {
     const root = document.documentElement
@@ -61,9 +62,15 @@ export default function App() {
 
   useEffect(() => {
     if (screen === 'home') {
-      setRoute(parseRoute(window.location.pathname))
+      setRoute(parseRoute(window.location.pathname, window.location.search))
     }
   }, [screen, setRoute])
+
+  const handleNavigateToCall = (callId: string) => {
+    const url = buildCallUrl(callId)
+    window.history.pushState(null, '', url)
+    setRoute(parseRoute(window.location.pathname, window.location.search))
+  }
 
   return (
     <PhoneShell>
@@ -89,7 +96,7 @@ export default function App() {
               transition={{ duration: 0.2 }}
               className="h-full w-full"
             >
-              <HomeScreen />
+              <HomeScreen onNavigateToCall={handleNavigateToCall} />
             </motion.div>
           )}
         </AnimatePresence>

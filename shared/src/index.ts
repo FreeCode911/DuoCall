@@ -1,12 +1,22 @@
 export const CONNECT_CODE_MIN_LENGTH = 4
 export const CONNECT_CODE_MAX_LENGTH = 10
 
+export const CALL_ID_MAX_LENGTH = 50
+
 export function normalizeConnectCode(input: string): string {
   return input.replace(/[^0-9]/g, '').slice(0, CONNECT_CODE_MAX_LENGTH)
 }
 
 export function isValidConnectCode(code: string): boolean {
   return code.length >= CONNECT_CODE_MIN_LENGTH && code.length <= CONNECT_CODE_MAX_LENGTH
+}
+
+export function normalizeCallId(input: string): string {
+  return input.trim().slice(0, CALL_ID_MAX_LENGTH)
+}
+
+export function isValidCallId(id: string): boolean {
+  return id.length > 0 && id.length <= CALL_ID_MAX_LENGTH
 }
 
 export type NetworkQuality = 'excellent' | 'good' | 'fair' | 'poor'
@@ -56,7 +66,7 @@ export type ConnectionStatusPayload =
   | { state: 'waiting' }
   | { state: 'paired'; peerId: string }
   | { state: 'busy' }
-  | { state: 'invalid-code' }
+  | { state: 'invalid-call-id' }
 
 export interface ServerToClientEvents {
   ping: (cb: () => void) => void
@@ -75,7 +85,7 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   ping: (cb: () => void) => void
-  'connect-request': (payload: { code: string }) => void
+  'connect-request': (payload: { callId: string }) => void
   'leave-connection': () => void
   offer: (payload: SdpPayload) => void
   answer: (payload: SdpPayload) => void

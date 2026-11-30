@@ -29,7 +29,7 @@ export function ChatBottomSheet() {
         drag="y"
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0, bottom: 0.7 }}
-        onDragEnd={(_, info) => {
+        onDragEnd={(_, info: { offset: { y: number }; velocity: { y: number } }) => {
           if (info.offset.y > 120 || info.velocity.y > 500) close()
         }}
         className="absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-2xl bg-surface shadow-bar"

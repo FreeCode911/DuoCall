@@ -27,7 +27,7 @@ export const initialConnectionStats: ConnectionStats = {
 interface CallState {
   screen: 'home' | 'call'
   phase: CallPhase
-  code: string | null
+  callId: string | null
   myId: string | null
   peerId: string | null
   isHost: boolean
@@ -48,7 +48,7 @@ interface CallState {
 }
 
 interface CallActions {
-  connect: (code: string) => Promise<void>
+  connect: (callId: string) => Promise<void>
   hangUp: () => void
   toggleCamera: () => void
   toggleMic: () => void
@@ -79,7 +79,7 @@ export type CallStore = CallState & CallActions
 const resetState: CallState = {
   screen: 'home',
   phase: 'idle',
-  code: null,
+  callId: null,
   myId: null,
   peerId: null,
   isHost: false,
@@ -106,7 +106,7 @@ let statsTimer: number | null = null
 let restartTimer: number | null = null
 let typingClearTimer: number | null = null
 let screenShareStream: MediaStream | null = null
-let connectCode: string | null = null
+let connectCallId: string | null = null
 
 function closeSession(): void {
   if (session) {
@@ -203,8 +203,8 @@ export function initRealtime(): void {
     const s = useCallStore.getState()
     if (s.screen === 'call') {
       useCallStore.setState({ myId: socket.id ?? null })
-      if (wasConnected && connectCode) {
-        socket.emit('connect-request', { code: connectCode })
+      if (wasConnected && connectCallId) {
+        socket.emit('connect-request', { callId: connectCallId })
       }
     }
     wasConnected = true
@@ -268,7 +268,7 @@ export function initRealtime(): void {
 export const useCallStore = create<CallStore>()((set, get) => ({
   ...resetState,
 
-  connect: async (code) => {
+  connect: async (callId) => {
     set({
       screen: 'call',
       phase: 'connecting',
@@ -284,9 +284,9 @@ export const useCallStore = create<CallStore>()((set, get) => ({
       set({ screen: 'home', error: 'Camera or microphone is not available. Please allow permissions and try again.' })
       return
     }
-    connectCode = code
-    set({ localStream: stream, cameraOn: true, micOn: false, code, myId: getSocket().id ?? null })
-    getSocket().emit('connect-request', { code })
+    connectCallId = callId
+    set({ localStream: stream, cameraOn: true, micOn: false, callId, myId: getSocket().id ?? null })
+    getSocket().emit('connect-request', { callId })
   },
 
   hangUp: () => {
@@ -298,7 +298,7 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     stopStatsTimer()
     getSocket().emit('leave-connection')
     releaseMedia()
-    connectCode = null
+    connectCallId = null
     set({ ...resetState })
     try {
       window.close()
@@ -466,9 +466,9 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     } else if (payload.state === 'paired' && payload.peerId) {
       get().onPeerJoined(payload.peerId)
     } else if (payload.state === 'busy') {
-      get().failJoin('Someone is already connected with that number.')
-    } else if (payload.state === 'invalid-code') {
-      get().failJoin('Please enter a valid number (4 to 10 digits).')
+      get().failJoin('This call already has two participants.')
+    } else if (payload.state === 'invalid-call-id') {
+      get().failJoin('Please enter a valid call ID.')
     }
   },
 
@@ -548,7 +548,7 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     closeSession()
     stopStatsTimer()
     releaseMedia()
-    connectCode = null
+    connectCallId = null
     set({ ...resetState, screen: 'home', error: message })
   },
 

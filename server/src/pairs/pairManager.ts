@@ -3,45 +3,65 @@ export type RequestResult =
   | { state: 'paired'; peerId: string }
   | { state: 'busy' }
 
-export class PairManager {
-  private waiting = new Map<string, string>()
-  private pairs = new Map<string, string>()
+export class RoomManager {
+  private rooms = new Map<string, Set<string>>()
 
-  request(socketId: string, code: string): RequestResult {
-    const existing = this.pairs.get(socketId)
-    if (existing) return { state: 'paired', peerId: existing }
-    if (this.waiting.get(code) === socketId) return { state: 'waiting' }
+  request(socketId: string, callId: string): RequestResult {
+    const room = this.rooms.get(callId)
 
-    const waiter = this.waiting.get(code)
-    if (waiter) {
-      this.waiting.delete(code)
-      this.pairs.set(socketId, waiter)
-      this.pairs.set(waiter, socketId)
-      return { state: 'paired', peerId: waiter }
+    if (!room) {
+      this.rooms.set(callId, new Set([socketId]))
+      return { state: 'waiting' }
     }
 
-    if (this.pairs.size > 0) return { state: 'busy' }
-    this.waiting.set(code, socketId)
+    if (room.size >= 2) {
+      return { state: 'busy' }
+    }
+
+    if (room.has(socketId)) {
+      return { state: 'waiting' }
+    }
+
+    room.add(socketId)
+
+    const peers = Array.from(room)
+    const peerId = peers.find((id) => id !== socketId)
+
+    if (peerId) {
+      return { state: 'paired', peerId }
+    }
+
     return { state: 'waiting' }
   }
 
   peerOf(socketId: string): string | null {
-    return this.pairs.get(socketId) ?? null
-  }
-
-  leave(socketId: string): string | null {
-    const peer = this.peerOf(socketId)
-    if (peer) {
-      this.pairs.delete(socketId)
-      this.pairs.delete(peer)
-      return peer
-    }
-    for (const [code, s] of this.waiting) {
-      if (s === socketId) {
-        this.waiting.delete(code)
-        return null
+    for (const room of this.rooms.values()) {
+      if (room.has(socketId)) {
+        const peers = Array.from(room)
+        return peers.find((id) => id !== socketId) ?? null
       }
     }
     return null
+  }
+
+  leave(socketId: string): string | null {
+    for (const [callId, room] of this.rooms) {
+      if (room.has(socketId)) {
+        room.delete(socketId)
+        const peerId = this.peerOf(socketId)
+        if (room.size === 0) {
+        }
+        return peerId
+      }
+    }
+    return null
+  }
+
+  getRoomSize(callId: string): number {
+    return this.rooms.get(callId)?.size ?? 0
+  }
+
+  hasRoom(callId: string): boolean {
+    return this.rooms.has(callId)
   }
 }

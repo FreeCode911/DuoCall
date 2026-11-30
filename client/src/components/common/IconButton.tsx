@@ -1,8 +1,8 @@
-import { motion, type HTMLMotionProps } from 'framer-motion'
-import type { ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import type { ReactNode, ButtonHTMLAttributes } from 'react'
 import { cn } from '@/utils/cn'
 
-interface IconButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   label: string
   children: ReactNode
   active?: boolean

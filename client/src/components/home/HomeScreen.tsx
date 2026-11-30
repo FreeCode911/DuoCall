@@ -1,24 +1,29 @@
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertCircle, Phone, Video } from 'lucide-react'
+import { AlertCircle, Phone, Video, Copy, Link2, Plus } from 'lucide-react'
 import { useCallStore } from '@/store/useCallStore'
-import { normalizeConnectCode, isValidConnectCode } from '@duocall/shared'
+import { normalizeCallId, isValidCallId } from '@duocall/shared'
 import { cn } from '@/utils/cn'
 
-export default function HomeScreen() {
+interface HomeScreenProps {
+  onNavigateToCall: (callId: string) => void
+}
+
+export default function HomeScreen({ onNavigateToCall }: HomeScreenProps) {
   const connect = useCallStore((s) => s.connect)
   const error = useCallStore((s) => s.error)
   const dismissError = useCallStore((s) => s.dismissError)
 
-  const [code, setCode] = useState('')
+  const [callId, setCallId] = useState('')
   const [connecting, setConnecting] = useState(false)
+  const [copied, setCopied] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const connectingRef = useRef(false)
 
-  const formatted = normalizeConnectCode(code)
-  const canConnect = isValidConnectCode(formatted)
+  const formatted = normalizeCallId(callId)
+  const canConnect = isValidCallId(formatted)
 
-  async function handleConnect() {
+  async function handleJoin() {
     if (connectingRef.current) return
     if (!canConnect) {
       inputRef.current?.focus()
@@ -31,6 +36,27 @@ export default function HomeScreen() {
     } finally {
       connectingRef.current = false
     }
+  }
+
+  function handleCreate() {
+    const newCallId = generateCallId()
+    onNavigateToCall(newCallId)
+  }
+
+  function generateCallId(): string {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+    let id = ''
+    for (let i = 0; i < 8; i++) {
+      id += chars[Math.floor(Math.random() * chars.length)]
+    }
+    return id
+  }
+
+  async function handleCopyLink() {
+    const url = `${window.location.origin}/?call=${encodeURIComponent(formatted)}`
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
 
   return (
@@ -89,44 +115,79 @@ export default function HomeScreen() {
               <input
                 ref={inputRef}
                 value={formatted}
-                onChange={(e) => setCode(normalizeConnectCode(e.target.value))}
+                onChange={(e) => setCallId(normalizeCallId(e.target.value))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleConnect()
+                  if (e.key === 'Enter') void handleJoin()
                 }}
-                placeholder="Enter a number"
+                placeholder="Enter a call ID"
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                inputMode="numeric"
-                pattern="[0-9]*"
-                aria-label="Connection number"
-                className="h-12 w-full rounded-xl border border-line bg-elevated px-4 text-center font-mono text-lg tracking-[0.3em] text-ink outline-none transition-shadow placeholder:font-sans placeholder:tracking-normal placeholder:text-muted/60 focus:ring-2 focus:ring-brand"
+                aria-label="Call ID"
+                className="h-12 w-full rounded-xl border border-line bg-elevated px-4 text-center font-mono text-lg tracking-[0.1em] text-ink outline-none transition-shadow placeholder:font-sans placeholder:tracking-normal placeholder:text-muted/60 focus:ring-2 focus:ring-brand"
               />
             </div>
 
+            <div className="flex gap-3">
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={handleCreate}
+                className={cn(
+                  'flex-1 flex h-12 items-center justify-center gap-2 rounded-xl font-semibold transition-all',
+                  'bg-brand text-white shadow-float'
+                )}
+              >
+                <Plus size={18} />
+                Create Call
+              </motion.button>
+
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={handleJoin}
+                disabled={!canConnect || connecting}
+                className={cn(
+                  'flex-1 flex h-12 items-center justify-center gap-2 rounded-xl font-semibold transition-all',
+                  canConnect
+                    ? 'bg-brand text-white shadow-float'
+                    : 'cursor-not-allowed bg-elevated text-muted',
+                )}
+              >
+                {connecting ? (
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                ) : (
+                  <Phone size={18} />
+                )}
+                Join Call
+              </motion.button>
+            </div>
+          </div>
+
+          <p className="text-center text-xs text-muted">
+            Enter a custom ID or create a new call to get a shareable link.
+          </p>
+
+          {formatted && canConnect && (
             <motion.button
               whileTap={{ scale: 0.97 }}
-              onClick={handleConnect}
-              disabled={!canConnect || connecting}
+              onClick={handleCopyLink}
               className={cn(
-                'flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold transition-all',
-                canConnect
-                  ? 'bg-brand text-white shadow-float'
-                  : 'cursor-not-allowed bg-elevated text-muted',
+                'flex w-full items-center justify-center gap-2 rounded-xl py-2 text-sm font-medium transition-all',
+                'bg-elevated text-ink hover:bg-line',
               )}
             >
-              {connecting ? (
-                <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              {copied ? (
+                <>
+                  <Copy size={16} className="text-brand" />
+                  <span>Copied!</span>
+                </>
               ) : (
-                <Phone size={18} />
+                <>
+                  <Link2 size={16} />
+                  <span>Copy Invite Link</span>
+                </>
               )}
-              Connect
             </motion.button>
-          </div>
-          <p className="text-center text-xs text-muted">
-            Both of you enter the same number, then press{' '}
-            <kbd className="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px]">Connect</kbd>
-          </p>
+          )}
         </div>
       </motion.main>
     </div>
