@@ -7,7 +7,6 @@ import { getDevices } from '@/services/devices'
 import { sounds, vibrate } from '@/services/audio'
 import { computeConnectionStats } from '@/services/stats'
 import { useSettingsStore } from './useSettingsStore'
-import { markAppClosed, redirectAway } from '@/services/router'
 
 export type CallPhase = 'idle' | 'connecting' | 'in-call' | 'reconnecting' | 'ended'
 
@@ -301,14 +300,10 @@ export const useCallStore = create<CallStore>()((set, get) => ({
     releaseMedia()
     connectCode = null
     set({ ...resetState })
-    markAppClosed()
     try {
       window.close()
     } catch {
       /* ignore */
-    }
-    if (!window.closed) {
-      redirectAway()
     }
   },
 

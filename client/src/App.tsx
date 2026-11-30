@@ -2,16 +2,12 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { initRealtime, useCallStore } from '@/store/useCallStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
-import {
-  isAppOpen,
-  markAppOpen,
-  parseRoute,
-  redirectAway,
-  type Route,
-} from '@/services/router'
+import { parseRoute, type Route } from '@/services/router'
+import { getIsWakingUp, subscribeWakeUp } from '@/services/socket'
 import HomeScreen from '@/components/home/HomeScreen'
 import VideoCall from '@/components/call/VideoCall'
 import { PhoneShell } from '@/components/PhoneShell'
+import { ServerWakeUp } from '@/components/common/ServerWakeUp'
 
 function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
   const [route, setRoute] = useState<Route>(() =>
@@ -22,7 +18,7 @@ function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
       const next = parseRoute(window.location.pathname)
       setRoute(next)
       const s = useCallStore.getState()
-      if (s.screen === 'call' && (next.name === 'blank' || next.name === 'start')) {
+      if (s.screen === 'call' && (next.name === 'home' || next.name === 'call')) {
         s.hangUp()
       }
     }
@@ -32,11 +28,17 @@ function useRoute(): [Route, React.Dispatch<React.SetStateAction<Route>>] {
   return [route, setRoute]
 }
 
+function useWakeUp(): boolean {
+  const [waking, setWaking] = useState(getIsWakingUp())
+  useEffect(() => subscribeWakeUp(() => setWaking(getIsWakingUp())), [])
+  return waking
+}
+
 export default function App() {
   const screen = useCallStore((s) => s.screen)
   const theme = useSettingsStore((s) => s.theme)
-  const [route, setRoute] = useRoute()
-  const appOpen = isAppOpen()
+  const [_route, setRoute] = useRoute()
+  const isWakingUp = useWakeUp()
 
   useEffect(() => {
     initRealtime()
@@ -44,8 +46,7 @@ export default function App() {
 
   useEffect(() => {
     const path = window.location.pathname.replace(/\/+$/, '') || '/'
-    if (path === '/start') {
-      markAppOpen()
+    if (path === '/call') {
       window.location.replace('/')
     }
   }, [])
@@ -64,14 +65,6 @@ export default function App() {
     }
   }, [screen, setRoute])
 
-  useEffect(() => {
-    if (route.name === 'blank' && !appOpen) {
-      redirectAway()
-    }
-  }, [route.name, appOpen])
-
-  const showBlank = route.name === 'blank' && !appOpen
-
   return (
     <PhoneShell>
       <div className="h-full w-full overflow-hidden">
@@ -87,15 +80,6 @@ export default function App() {
             >
               <VideoCall />
             </motion.div>
-          ) : showBlank ? (
-            <motion.div
-              key="blank"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.2 }}
-              className="h-full w-full bg-base"
-              aria-hidden
-            />
           ) : (
             <motion.div
               key="home"
@@ -109,6 +93,7 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+        {isWakingUp && <ServerWakeUp />}
       </div>
     </PhoneShell>
   )
